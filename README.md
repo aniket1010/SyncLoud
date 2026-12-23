@@ -4,7 +4,7 @@ Sync audio across multiple Android phones over Wi-Fi or a portable hotspot—and
 
 ## Download
 
-**[Download SyncLoud-v1.0.0.apk (6.3 MB)](https://github.com/aniket1010/SyncLoud/raw/main/releases/SyncLoud-v1.0.0.apk)**
+**[Download SyncLoud-v1.0.1.apk (6.3 MB)](https://raw.githubusercontent.com/aniket1010/SyncLoud/main/releases/SyncLoud-v1.0.1.apk)**
 
 - Supports **Android 5.0+** through **Android 15**.
 - Tap the downloaded file on your phone and allow **Install unknown apps** if prompted.

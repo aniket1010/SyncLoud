@@ -55,6 +55,18 @@ class SyncHostServer(
         private set
 
     @Volatile
+    var isRunning: Boolean = false
+        private set
+
+    @Volatile
+    var lastError: String = ""
+        private set
+
+    @Volatile
+    var httpVisitCount: Int = 0
+        private set
+
+    @Volatile
     private var currentTrack: TrackInfo? = null
 
     @Volatile
@@ -66,8 +78,11 @@ class SyncHostServer(
     fun start(preferredPort: Int = 8080): Int {
         if (running.get()) return actualPort
         loadWebAsset()
+        lastError = ""
+        httpVisitCount = 0
 
         var bound: ServerSocket? = null
+        var bindErr = ""
         for (p in preferredPort..(preferredPort + 10)) {
             try {
                 val ss = ServerSocket()
@@ -76,12 +91,18 @@ class SyncHostServer(
                 bound = ss
                 actualPort = p
                 break
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                bindErr = e.message ?: e.javaClass.simpleName
             }
         }
-        val socket = bound ?: throw IllegalStateException("Could not bind local sync server port")
+        val socket = bound ?: run {
+            lastError = "Port bind failed: $bindErr"
+            isRunning = false
+            throw IllegalStateException(lastError)
+        }
         serverSocket = socket
         running.set(true)
+        isRunning = true
 
         acceptThread = Thread({
             while (running.get()) {
@@ -92,9 +113,11 @@ class SyncHostServer(
                     executor.execute { handleConnection(client) }
                 } catch (_: SocketException) {
                     break
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
+                    lastError = e.message ?: e.javaClass.simpleName
                 }
             }
+            isRunning = false
         }, "SyncLoud-Accept").apply { start() }
 
         return actualPort
@@ -102,6 +125,7 @@ class SyncHostServer(
 
     fun stop() {
         if (!running.getAndSet(false)) return
+        isRunning = false
         peers.values.forEach { session ->
             try {
                 WebSocketCodec.writeClose(session.out, mask = false)
@@ -221,7 +245,14 @@ class SyncHostServer(
             val parts = requestLine.split(" ")
             if (parts.size < 2) return
             val method = parts[0].uppercase()
-            val fullPath = parts[1]
+            var fullPath = parts[1]
+            if (fullPath.startsWith("http://", ignoreCase = true) ||
+                fullPath.startsWith("https://", ignoreCase = true)
+            ) {
+                val afterScheme = fullPath.substringAfter("://")
+                val slashIdx = afterScheme.indexOf('/')
+                fullPath = if (slashIdx >= 0) afterScheme.substring(slashIdx) else "/"
+            }
             val path = fullPath.substringBefore("?")
 
             val headers = mutableMapOf<String, String>()
@@ -243,7 +274,11 @@ class SyncHostServer(
             }
 
             when (path) {
-                "/", "/index.html" -> serveHtml(output, method == "HEAD")
+                "/", "/index.html" -> {
+                    httpVisitCount++
+                    onPeersChanged(getPeersSnapshot())
+                    serveHtml(output, method == "HEAD")
+                }
                 "/api/info" -> serveInfo(output, method == "HEAD")
                 "/audio/current" -> serveAudio(output, headers["range"], method == "HEAD")
                 "/favicon.ico" -> {

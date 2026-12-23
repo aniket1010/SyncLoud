@@ -61,6 +61,9 @@ class SyncLoudService : Service() {
         val addresses: List<NetworkAddressOption> = emptyList(),
         val selectedIp: String = "",
         val serverPort: Int = 8080,
+        val serverRunning: Boolean = false,
+        val serverVisits: Int = 0,
+        val serverError: String = "",
         val trackTitle: String = "No track loaded",
         val durationMs: Long = 0L,
         val positionMs: Long = 0L,
@@ -106,6 +109,10 @@ class SyncLoudService : Service() {
     private lateinit var audioPlayer: SyncedAudioPlayer
     private var hostServer: SyncHostServer? = null
     private var speakerClient: SyncSpeakerClient? = null
+    private var ipWatchThread: Thread? = null
+
+    @Volatile
+    private var lastServerError: String = ""
 
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -256,6 +263,7 @@ class SyncLoudService : Service() {
         acquireLocks()
         promoteForeground("Hosting Room $roomCode", "Starting local sync server…")
 
+        lastServerError = ""
         val server = SyncHostServer(
             context = this,
             roomCode = roomCode,
@@ -266,20 +274,58 @@ class SyncLoudService : Service() {
                 emitSnapshot()
             }
         )
-        val port = server.start(8080)
         hostServer = server
+        val port = try {
+            server.start(8080)
+        } catch (e: Throwable) {
+            lastServerError = e.message ?: "Could not start local server"
+            8080
+        }
 
-        lanDiscovery.startBroadcasting(
-            roomCode = roomCode,
-            hostName = hostName,
-            portProvider = { port },
-            trackTitleProvider = { currentTrack?.title ?: "SyncLoud Party" },
-            peerCountProvider = { peers.size }
-        )
+        if (lastServerError.isEmpty()) {
+            lanDiscovery.startBroadcasting(
+                roomCode = roomCode,
+                hostName = hostName,
+                portProvider = { port },
+                trackTitleProvider = { currentTrack?.title ?: "SyncLoud Party" },
+                peerCountProvider = { peers.size }
+            )
+        }
+
+        startIpWatcher()
 
         // Generate the built-in 124 BPM demo beat immediately so users can test in 1 tap.
         loadDemoTrack(autoPlay = false)
         emitSnapshot()
+    }
+
+    private fun startIpWatcher() {
+        stopIpWatcher()
+        ipWatchThread = Thread({
+            var lastKey = ""
+            while (role == AppRole.HOST && !Thread.currentThread().isInterrupted) {
+                try {
+                    val addrs = NetworkUtils.getCandidateAddresses()
+                    val key = addrs.joinToString(",") { "${it.interfaceName}=${it.ip}" }
+                    if (selectedIp.isEmpty() || addrs.none { it.ip == selectedIp }) {
+                        selectedIp = addrs.firstOrNull()?.ip ?: ""
+                    }
+                    if (key != lastKey) {
+                        lastKey = key
+                        emitSnapshot()
+                    }
+                    Thread.sleep(2000L)
+                } catch (_: InterruptedException) {
+                    break
+                } catch (_: Throwable) {
+                }
+            }
+        }, "SyncLoud-IpWatch").apply { start() }
+    }
+
+    private fun stopIpWatcher() {
+        ipWatchThread?.interrupt()
+        ipWatchThread = null
     }
 
     fun refreshNetworkAddresses() {
@@ -643,6 +689,7 @@ class SyncLoudService : Service() {
     }
 
     fun leaveSession() {
+        stopIpWatcher()
         audioPlayer.stop()
         lanDiscovery.stopBroadcasting()
         lanDiscovery.stopListening()
@@ -653,6 +700,7 @@ class SyncLoudService : Service() {
         releaseLocks()
         role = AppRole.NONE
         roomCode = ""
+        lastServerError = ""
         peers = emptyList()
         discoveredRooms = emptyList()
         currentTrack = null
@@ -668,10 +716,12 @@ class SyncLoudService : Service() {
     }
 
     private fun buildSnapshot(): UiSnapshot {
-        val port = hostServer?.actualPort ?: 8080
+        val server = hostServer
+        val port = server?.actualPort ?: 8080
         val addrs = if (role == AppRole.HOST) NetworkUtils.getCandidateAddresses() else emptyList()
         val ip = selectedIp.ifEmpty { addrs.firstOrNull()?.ip ?: "" }
-        val url = if (ip.isNotEmpty()) "http://$ip:$port" else "Connect to Wi-Fi or turn on Hotspot"
+        val url = if (ip.isNotEmpty()) "http://$ip:$port/" else "Connect to Wi-Fi or turn on Hotspot"
+        val err = lastServerError.ifEmpty { server?.lastError ?: "" }
         return UiSnapshot(
             role = role,
             roomCode = roomCode,
@@ -680,6 +730,9 @@ class SyncLoudService : Service() {
             addresses = addrs,
             selectedIp = ip,
             serverPort = port,
+            serverRunning = server?.isRunning == true,
+            serverVisits = server?.httpVisitCount ?: 0,
+            serverError = err,
             trackTitle = currentTrack?.title ?: playbackState.trackTitle,
             durationMs = currentTrack?.durationMs ?: playbackState.durationMs,
             positionMs = positionMs,

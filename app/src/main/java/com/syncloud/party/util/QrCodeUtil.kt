@@ -12,12 +12,12 @@ object QrCodeUtil {
         return try {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 2,
+                EncodeHintType.MARGIN to 4,
                 EncodeHintType.CHARACTER_SET to "UTF-8"
             )
             val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
             val pixels = IntArray(sizePx * sizePx)
-            val dark = Color.rgb(10, 14, 22)
+            val dark = Color.BLACK
             val light = Color.WHITE
             for (y in 0 until sizePx) {
                 val offset = y * sizePx

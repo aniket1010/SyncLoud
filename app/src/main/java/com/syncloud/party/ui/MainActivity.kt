@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
     private var lastQrUrl = ""
     private var lastPeersKey = ""
     private var lastRoomsKey = ""
+    private var latestAddresses: List<com.syncloud.party.util.NetworkAddressOption> = emptyList()
     private var userSeekingPos = false
     private var userSeekingHostBoost = false
     private var userSeekingSpkBoost = false
@@ -181,6 +182,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         binding.ivQrCode.setOnClickListener { showLargeQrDialog() }
+        binding.btnTestUrl.setOnClickListener {
+            val url = binding.tvHostUrl.text.toString()
+            if (url.startsWith("http")) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                } catch (_: Throwable) {
+                    toast("No browser app found to open $url")
+                }
+            } else {
+                toast("Turn on Hotspot or Wi-Fi first")
+            }
+        }
+        binding.btnSwitchIp.setOnClickListener { showIpPickerDialog() }
         binding.tvIpSwitcher.setOnClickListener {
             syncService?.refreshNetworkAddresses()
             toast("Refreshed local IP addresses")
@@ -287,14 +301,19 @@ class MainActivity : AppCompatActivity() {
 
         when (s.role) {
             AppRole.NONE -> {
+                lastQrUrl = ""
                 binding.homePulseView.setAudioLevel(0.28f)
             }
             AppRole.HOST -> renderHost(s)
-            AppRole.SPEAKER -> renderSpeaker(s)
+            AppRole.SPEAKER -> {
+                lastQrUrl = ""
+                renderSpeaker(s)
+            }
         }
     }
 
     private fun renderHost(s: SyncLoudService.UiSnapshot) {
+        latestAddresses = s.addresses
         binding.tvHostRoomCode.text = "ROOM ${s.roomCode}"
         val totalSpeakers = s.peers.size + 1
         binding.tvHostPeerBadge.text = if (totalSpeakers == 1) "1 Speaker" else "$totalSpeakers Speakers"
@@ -317,23 +336,40 @@ class MainActivity : AppCompatActivity() {
         binding.btnHostMuteSelf.text = if (s.muted) "Unmute Host Phone" else "Mute Host Phone"
         binding.switchLoop.isChecked = s.loop
 
+        // Server health pill
+        if (s.serverError.isNotEmpty()) {
+            binding.tvServerStatus.text = "Error: ${s.serverError.take(24)}"
+            binding.tvServerStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_coral))
+        } else if (s.serverRunning) {
+            val visits = if (s.serverVisits == 1) "1 visit" else "${s.serverVisits} visits"
+            binding.tvServerStatus.text = "Server ON • :${s.serverPort} • $visits"
+            binding.tvServerStatus.setTextColor(ContextCompat.getColor(this, R.color.accent_mint))
+        } else {
+            binding.tvServerStatus.text = "Server starting…"
+            binding.tvServerStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+
         // QR & URL
         binding.tvHostUrl.text = s.hostUrl
         if (s.hostUrl.startsWith("http") && s.hostUrl != lastQrUrl) {
             lastQrUrl = s.hostUrl
-            val bmp = QrCodeUtil.generate(s.hostUrl, 512)
+            val bmp = QrCodeUtil.generate(s.hostUrl, 768)
             binding.ivQrCode.setImageBitmap(bmp)
+        } else if (!s.hostUrl.startsWith("http")) {
+            lastQrUrl = ""
+            binding.ivQrCode.setImageDrawable(null)
         }
+        binding.btnSwitchIp.visibility = if (s.addresses.size > 1) View.VISIBLE else View.GONE
         if (s.addresses.size > 1) {
-            binding.tvIpSwitcher.text = "Detected ${s.addresses.size} IPs (${s.addresses.joinToString(" • ") { it.ip }}) — tap to refresh"
+            binding.tvIpSwitcher.text = "Active: ${s.selectedIp} (${s.addresses.size} IPs found — tap Switch IP if hotspot isn't selected)"
         } else if (s.addresses.isEmpty()) {
-            binding.tvIpSwitcher.text = "Turn on Wi-Fi or Portable Hotspot, then tap here to refresh IP"
+            binding.tvIpSwitcher.text = "No Wi-Fi/Hotspot IP detected yet — turn ON Hotspot or Wi-Fi (updates automatically)"
         } else {
             val a = s.addresses.first()
             binding.tvIpSwitcher.text = if (a.isHotspotLikely) {
-                "Hotspot active on ${a.interfaceName} — friends join with zero internet!"
+                "Hotspot active on ${a.interfaceName} (${a.ip}) — zero internet needed!"
             } else {
-                "Wi-Fi active on ${a.interfaceName} — tap to refresh"
+                "Wi-Fi active on ${a.interfaceName} (${a.ip}) — tap to refresh"
             }
         }
 
@@ -462,18 +498,41 @@ class MainActivity : AppCompatActivity() {
     private fun showLargeQrDialog() {
         val url = binding.tvHostUrl.text.toString()
         if (!url.startsWith("http")) return
-        val bmp = QrCodeUtil.generate(url, 800) ?: return
+        val bmp = QrCodeUtil.generate(url, 900) ?: return
         val iv = ImageView(this).apply {
             setImageBitmap(bmp)
             setBackgroundColor(Color.WHITE)
-            setPadding(36, 36, 36, 36)
+            setPadding(16, 16, 16, 16)
             adjustViewBounds = true
         }
         AlertDialog.Builder(this)
-            .setTitle("Scan to Join SyncLoud")
-            .setMessage(url)
+            .setTitle("Scan with Camera or Google Lens")
+            .setMessage("$url\n(Connect friend to this phone's Hotspot first)")
             .setView(iv)
             .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun showIpPickerDialog() {
+        if (latestAddresses.isEmpty()) {
+            syncService?.refreshNetworkAddresses()
+            toast("No Wi-Fi or Hotspot IP found yet")
+            return
+        }
+        val labels = latestAddresses.map { opt ->
+            val kind = if (opt.isHotspotLikely) "Hotspot" else "Wi-Fi / LAN"
+            "${opt.ip} ($kind • ${opt.interfaceName})"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose network IP for QR code")
+            .setItems(labels) { _, which ->
+                val chosen = latestAddresses[which]
+                syncService?.selectHostIp(chosen.ip)
+                toast("QR updated to ${chosen.ip}")
+            }
+            .setNegativeButton("Refresh") { _, _ ->
+                syncService?.refreshNetworkAddresses()
+            }
             .show()
     }
 

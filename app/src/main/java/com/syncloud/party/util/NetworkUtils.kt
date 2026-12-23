@@ -9,46 +9,66 @@ object NetworkUtils {
      * Enumerates usable local IPv4 addresses across Wi-Fi and Android hotspot interfaces
      * (works across OEMs where WifiManager.connectionInfo returns 0 in hotspot mode).
      */
+    private val BLOCKED_PREFIXES = listOf(
+        "rmnet", "r_rmnet", "v4-rmnet", "ccmni", "clat", "v4-clat",
+        "epdg", "pdp", "wwan", "tun", "tap", "dummy", "lo",
+        "rndis", "usb", "ncm", "sit", "ip6", "vti", "xfrm", "ifb"
+    )
+
     fun getCandidateAddresses(): List<NetworkAddressOption> {
         val result = mutableListOf<NetworkAddressOption>()
         try {
             val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
             for (intf in interfaces) {
                 if (!intf.isUp || intf.isLoopback) continue
-                val name = intf.name.lowercase()
-                if (name.startsWith("rmnet") || name.startsWith("ccmni") ||
-                    name.startsWith("tun") || name.startsWith("dummy")
-                ) {
-                    continue
-                }
                 val addrs = Collections.list(intf.inetAddresses)
                 for (addr in addrs) {
                     if (addr !is Inet4Address || addr.isLoopbackAddress) continue
                     val ip = addr.hostAddress ?: continue
-                    if (!isPrivateOrLanIp(ip)) continue
-
-                    val isHotspotIp = ip.startsWith("192.168.43.") ||
-                        ip.startsWith("192.168.49.") ||
-                        ip.startsWith("192.168.137.") ||
-                        name.startsWith("ap") ||
-                        name.startsWith("swlan") ||
-                        name.startsWith("softap")
-
-                    val priority = when {
-                        name.startsWith("swlan") || name.startsWith("ap") || name.startsWith("softap") -> 100
-                        isHotspotIp -> 95
-                        name.startsWith("wlan") -> 90
-                        name.startsWith("p2p") -> 80
-                        name.startsWith("eth") -> 75
-                        else -> 50
-                    }
-                    result.add(NetworkAddressOption(intf.name, ip, priority, isHotspotIp))
+                    classifyInterface(intf.name, ip)?.let { result.add(it) }
                 }
             }
         } catch (_: Exception) {
             // Best-effort enumeration
         }
-        return result.sortedByDescending { it.priority }
+        return result.sortedWith(
+            compareByDescending<NetworkAddressOption> { it.priority }
+                .thenByDescending { it.isHotspotLikely }
+                .thenBy { it.interfaceName }
+        )
+    }
+
+    internal fun classifyInterface(rawName: String, ip: String): NetworkAddressOption? {
+        val name = rawName.lowercase()
+        if (BLOCKED_PREFIXES.any { name.startsWith(it) } || name.contains("rmnet") || name.contains("ccmni")) {
+            return null
+        }
+        if (!isPrivateOrLanIp(ip)) return null
+
+        val isApName = name.startsWith("ap") ||
+            name.startsWith("swlan") ||
+            name.startsWith("softap") ||
+            name.startsWith("hotspot") ||
+            name == "wlan1" ||
+            name == "wlan2" ||
+            name == "wlan3"
+
+        val isHotspotIp = ip.startsWith("192.168.43.") ||
+            ip.startsWith("192.168.49.") ||
+            ip.startsWith("192.168.137.") ||
+            isApName
+
+        val priority = when {
+            name.startsWith("swlan") || name.startsWith("ap") || name.startsWith("softap") || name.startsWith("hotspot") -> 100
+            ip.startsWith("192.168.43.") || ip.startsWith("192.168.137.") -> 98
+            name == "wlan1" || name == "wlan2" || name == "wlan3" -> 95
+            ip.startsWith("192.168.49.") -> 94
+            name.startsWith("wlan") -> 90
+            name.startsWith("p2p") -> 80
+            name.startsWith("eth") -> 75
+            else -> 40
+        }
+        return NetworkAddressOption(rawName, ip, priority, isHotspotIp)
     }
 
     fun getBroadcastAddresses(): List<String> {

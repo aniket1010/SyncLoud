@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0A0D13">
+<title>SyncLoud Speaker</title>
+<style>
+  :root {
+    --bg: #0A0D13;
+    --card: #131823;
+    --card-2: #1A2130;
+    --line: rgba(255,255,255,0.08);
+    --text: #F4F7FB;
+    --muted: #8B97AD;
+    --cyan: #00E5FF;
+    --cyan-soft: rgba(0,229,255,0.14);
+    --coral: #FF6B4A;
+    --green: #22E58B;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: radial-gradient(circle at 50% -10%, #16243A 0%, #0A0D13 52%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, Roboto, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .wrap {
+    max-width: 460px;
+    margin: 0 auto;
+    padding: 16px 16px 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 800; font-size: 19px; letter-spacing: -0.02em;
+  }
+  .logo-dot {
+    width: 34px; height: 34px; border-radius: 11px;
+    background: linear-gradient(135deg, var(--cyan), #2B7FFF);
+    display: grid; place-items: center;
+    box-shadow: 0 0 22px rgba(0,229,255,0.32);
+  }
+  .pill {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    padding: 6px 10px; border-radius: 999px;
+    background: var(--card-2); border: 1px solid var(--line);
+    color: var(--muted); display: inline-flex; align-items: center; gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill.live { color: var(--green); border-color: rgba(34,229,139,0.35); background: rgba(34,229,139,0.09); }
+  .pill.warn { color: var(--coral); border-color: rgba(255,107,74,0.35); background: rgba(255,107,74,0.1); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  .card {
+    background: rgba(19,24,35,0.92);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 16px;
+  }
+  .hero {
+    text-align: center;
+    padding: 22px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .ring-wrap {
+    width: 156px; height: 156px;
+    margin: 2px auto 14px;
+    position: relative;
+    display: grid; place-items: center;
+  }
+  .ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid rgba(0,229,255,0.22);
+    transition: transform 0.09s ease-out, border-color 0.09s ease-out;
+  }
+  .ring.r2 { inset: 16px; border-color: rgba(0,229,255,0.35); }
+  .ring-core {
+    width: 96px; height: 96px; border-radius: 50%;
+    background: linear-gradient(145deg, #102537, #0D1422);
+    border: 2px solid var(--cyan);
+    box-shadow: 0 0 28px rgba(0,229,255,0.22);
+    display: grid; place-items: center;
+    transition: transform 0.07s ease-out, box-shadow 0.09s ease-out;
+  }
+  .hero.flash .ring-core {
+    border-color: var(--coral);
+    box-shadow: 0 0 42px rgba(255,107,74,0.8);
+    transform: scale(1.12);
+  }
+  .track-title {
+    font-size: 18px; font-weight: 800; letter-spacing: -0.02em;
+    margin: 0 0 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sub {
+    color: var(--muted); font-size: 13px; margin: 0;
+  }
+  .stats {
+    margin-top: 14px;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .stat {
+    background: var(--card-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 8px 6px;
+  }
+  .stat-k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-v { font-size: 13px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .meter {
+    height: 8px; border-radius: 999px; background: #0C1018;
+    overflow: hidden; margin-top: 14px; border: 1px solid var(--line);
+  }
+  .meter-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--green), var(--coral));
+    transition: width 0.06s linear;
+  }
+  .dl-bar {
+    height: 4px; border-radius: 999px; background: rgba(255,255,255,0.08);
+    margin-top: 10px; overflow: hidden; display: none;
+  }
+  .dl-fill { height: 100%; width: 0%; background: var(--cyan); transition: width 0.15s linear; }
+
+  .cta {
+    width: 100%; border: none; border-radius: 16px;
+    padding: 15px 18px; margin-top: 14px;
+    font-size: 15px; font-weight: 800; letter-spacing: 0.02em;
+    color: #061018;
+    background: linear-gradient(135deg, #00E5FF, #38F2B2);
+    box-shadow: 0 8px 26px rgba(0,229,255,0.28);
+    cursor: pointer;
+  }
+  .cta.muted {
+    background: var(--card-2); color: var(--text); border: 1px solid var(--line); box-shadow: none;
+  }
+  .cta.active-mute {
+    background: rgba(255,107,74,0.18); color: var(--coral); border: 1px solid rgba(255,107,74,0.45); box-shadow: none;
+  }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 800; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted); margin-bottom: 12px;
+  }
+  .big-val {
+    font-size: 14px; font-weight: 800; color: var(--cyan); font-variant-numeric: tabular-nums;
+  }
+  input[type=range] {
+    width: 100%; accent-color: var(--cyan); height: 26px; background: transparent;
+  }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .nudge-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+  .nudge-btn {
+    border: 1px solid var(--line); background: var(--card-2); color: var(--text);
+    border-radius: 10px; padding: 9px 4px; font-size: 12px; font-weight: 700;
+    cursor: pointer; font-variant-numeric: tabular-nums;
+  }
+  .nudge-btn:active { background: var(--cyan-soft); border-color: var(--cyan); }
+  .toggle-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--card-2); color: var(--muted); font-size: 12px; font-weight: 700;
+    cursor: pointer; margin-top: 10px;
+  }
+  .toggle-chip.on {
+    color: var(--cyan); border-color: rgba(0,229,255,0.45); background: var(--cyan-soft);
+  }
+  .name-input {
+    width: 100%; background: var(--card-2); border: 1px solid var(--line);
+    color: var(--text); border-radius: 12px; padding: 11px 12px; font-size: 14px; outline: none;
+  }
+  .name-input:focus { border-color: var(--cyan); }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo-dot">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#061018" stroke-width="2.5" stroke-linecap="round">
+          <path d="M12 3v18M7 7v10M17 7v10M3 10v4M21 10v4"/>
+        </svg>
+      </div>
+      <span>SyncLoud</span>
+    </div>
+    <div class="pill" id="connPill"><span class="dot"></span><span id="connText">Connecting…</span></div>
+  </div>
+
+  <div class="card hero" id="heroCard">
+    <div class="ring-wrap">
+      <div class="ring" id="ringOuter"></div>
+      <div class="ring r2" id="ringInner"></div>
+      <div class="ring-core" id="ringCore">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        </svg>
+      </div>
+    </div>
+
+    <h1 class="track-title" id="trackTitle">Waiting for Host…</h1>
+    <p class="sub" id="statusSub">Turn your phone volume all the way up for max power.</p>
+
+    <div class="dl-bar" id="dlBar"><div class="dl-fill" id="dlFill"></div></div>
+    <div class="meter"><div class="meter-fill" id="meterFill"></div></div>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-k">Room</div><div class="stat-v" id="roomVal">—</div></div>
+      <div class="stat"><div class="stat-k">Latency</div><div class="stat-v" id="rttVal">— ms</div></div>
+      <div class="stat"><div class="stat-k">Speakers</div><div class="stat-v" id="peerVal">1</div></div>
+    </div>
+
+    <button class="cta" id="unlockBtn">TAP TO SYNC &amp; PLAY</button>
+    <button class="cta muted hidden" id="muteBtn">MUTE THIS SPEAKER</button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Loudness Boost</span>
+      <span class="big-val" id="boostLabel">+6.0 dB</span>
+    </div>
+    <input type="range" id="boostSlider" min="0" max="12" step="0.5" value="6">
+    <div class="row" style="font-size:11px;color:var(--muted)"><span>Normal (0 dB)</span><span>Soft Limiter On</span><span>Max (+12 dB)</span></div>
+    <button class="toggle-chip on" id="protectBtn">
+      <span class="dot" style="background:currentColor"></span>
+      <span>Speaker Protect (140 Hz + Clarity)</span>
+    </button>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Sync Fine-Tune</span>
+      <span class="big-val" id="delayLabel">0 ms</span>
+    </div>
+    <input type="range" id="delaySlider" min="-250" max="250" step="1" value="0">
+    <div class="nudge-row">
+      <button class="nudge-btn" data-n="-10">-10</button>
+      <button class="nudge-btn" data-n="-1">-1</button>
+      <button class="nudge-btn" data-n="0">0 ms</button>
+      <button class="nudge-btn" data-n="1">+1</button>
+      <button class="nudge-btn" data-n="10">+10</button>
+    </div>
+    <div class="hint">Ask the host to tap <b>Sync Pulse</b>, then nudge until this phone ticks together with the others. (Bluetooth speakers need around -150 to -250 ms.)</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span>Your Phone Name</span></div>
+    <input type="text" id="nameInput" class="name-input" maxlength="24" placeholder="e.g. Rahul's Phone">
+    <div class="hint">Keep this tab open while playing. Works on every Android browser over Wi-Fi or Hotspot.</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  const connPill = el('connPill'), connText = el('connText');
+  const heroCard = el('heroCard'), ringOuter = el('ringOuter'), ringInner = el('ringInner'), ringCore = el('ringCore');
+  const trackTitle = el('trackTitle'), statusSub = el('statusSub');
+  const dlBar = el('dlBar'), dlFill = el('dlFill'), meterFill = el('meterFill');
+  const roomVal = el('roomVal'), rttVal = el('rttVal'), peerVal = el('peerVal');
+  const unlockBtn = el('unlockBtn'), muteBtn = el('muteBtn');
+  const boostSlider = el('boostSlider'), boostLabel = el('boostLabel');
+  const protectBtn = el('protectBtn');
+  const delaySlider = el('delaySlider'), delayLabel = el('delayLabel');
+  const nameInput = el('nameInput');
+
+  let audioCtx = null;
+  let hpfNode = null, presenceNode = null, gainNode = null, compNode = null, analyser = null;
+  let decodedBuffer = null, loadedTrackId = '';
+  let activeSource = null;
+  let pulseTimer = null;
+  let unlocked = false;
+  let muted = false;
+  let speakerProtect = true;
+  let boostDb = 6.0;
+  let delayAdjustMs = parseInt(localStorage.getItem('syncloud_delay') || '0', 10) || 0;
+  let deviceName = localStorage.getItem('syncloud_name') || ('Android Web ' + Math.floor(10 + Math.random() * 89));
+  let downloadPct = 0;
+  let currentState = null;
+  let ws = null;
+  let pingTimer = null;
+  let wakeLock = null;
+  let samples = [];
+  let offsetMs = 0;
+  let bestRtt = Infinity;
+  let reconnectTimer = null;
+  let kicked = false;
+  let meterRaf = 0;
+  let meterData = null;
+
+  nameInput.value = deviceName;
+  delaySlider.value = String(delayAdjustMs);
+  delayLabel.textContent = (delayAdjustMs > 0 ? '+' : '') + delayAdjustMs + ' ms';
+
+  const localNow = () => performance.now();
+  const hostNow = () => localNow() + offsetMs;
+
+  function addClockSample(t0, t1, t2, t3) {
+    const rtt = (t3 - t0) - (t2 - t1);
+    if (!Number.isFinite(rtt) || rtt < 0 || rtt > 1500) return;
+    const off = ((t1 - t0) + (t2 - t3)) / 2;
+    samples.push({ rtt, off });
+    if (samples.length > 24) samples.shift();
+    const sorted = [...samples].sort((a, b) => a.rtt - b.rtt);
+    bestRtt = sorted[0].rtt;
+    const keep = Math.max(1, Math.min(6, Math.floor(sorted.length / 3) || 1));
+    const offs = sorted.slice(0, keep).map(s => s.off).sort((a, b) => a - b);
+    const mid = Math.floor(offs.length / 2);
+    const cand = offs.length % 2 === 0 ? (offs[mid - 1] + offs[mid]) / 2 : offs[mid];
+    offsetMs = (samples.length <= 4 || Math.abs(cand - offsetMs) > 25) ? cand : (offsetMs * 0.65 + cand * 0.35);
+    rttVal.textContent = Math.round(bestRtt) + ' ms';
+  }
+
+  function ensureAudioChain() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx({ latencyHint: 'interactive' });
+      hpfNode = audioCtx.createBiquadFilter();
+      hpfNode.type = 'highpass';
+      hpfNode.frequency.value = speakerProtect ? 140 : 10;
+
+      presenceNode = audioCtx.createBiquadFilter();
+      presenceNode.type = 'peaking';
+      presenceNode.frequency.value = 2600;
+      presenceNode.Q.value = 0.9;
+      presenceNode.gain.value = speakerProtect ? 3.0 : 0.0;
+
+      gainNode = audioCtx.createGain();
+      compNode = audioCtx.createDynamicsCompressor();
+      compNode.threshold.value = -2.5;
+      compNode.knee.value = 4;
+      compNode.ratio.value = 14;
+      compNode.attack.value = 0.002;
+      compNode.release.value = 0.08;
+
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      meterData = new Uint8Array(analyser.frequencyBinCount);
+
+      hpfNode.connect(presenceNode);
+      presenceNode.connect(gainNode);
+      gainNode.connect(compNode);
+      compNode.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      applyAudioParams();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function applyAudioParams() {
+    if (!audioCtx || !gainNode) return;
+    const lin = muted ? 0 : Math.pow(10, boostDb / 20);
+    gainNode.gain.setTargetAtTime(lin, audioCtx.currentTime, 0.02);
+    hpfNode.frequency.setTargetAtTime(speakerProtect ? 140 : 10, audioCtx.currentTime, 0.02);
+    presenceNode.gain.setTargetAtTime(speakerProtect ? 3.0 : 0.0, audioCtx.currentTime, 0.02);
+  }
+
+  function stopPlayback() {
+    if (activeSource) {
+      try { activeSource.stop(); activeSource.disconnect(); } catch (_) {}
+      activeSource = null;
+    }
+    if (pulseTimer) {
+      clearTimeout(pulseTimer);
+      pulseTimer = null;
+    }
+  }
+
+  function getOutputLatencyMs() {
+    if (!audioCtx) return 0;
+    const lat = (audioCtx.outputLatency || 0) + (audioCtx.baseLatency || 0);
+    return Number.isFinite(lat) ? lat * 1000 : 0;
+  }
+
+  function schedulePulseLoop(startHostMs) {
+    stopPlayback();
+    if (!unlocked || !audioCtx) return;
+    let nextIdx = Math.max(0, Math.ceil((hostNow() - startHostMs) / 1000));
+    const tick = () => {
+      if (!currentState || !currentState.syncPulseActive) return;
+      const targetHost = startHostMs + nextIdx * 1000;
+      const remMs = (targetHost - hostNow()) + delayAdjustMs - getOutputLatencyMs();
+      if (remMs > 120) {
+        pulseTimer = setTimeout(tick, Math.min(200, remMs - 90));
+        return;
+      }
+      const when = Math.max(audioCtx.currentTime + 0.004, audioCtx.currentTime + remMs / 1000);
+      const osc = audioCtx.createOscillator();
+      const env = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1480, when);
+      osc.frequency.exponentialRampToValueAtTime(980, when + 0.075);
+      env.gain.setValueAtTime(0.0001, when);
+      env.gain.linearRampToValueAtTime(0.95, when + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0001, when + 0.085);
+      osc.connect(env);
+      env.connect(hpfNode);
+      osc.start(when);
+      osc.stop(when + 0.095);
+
+      const uiDelay = Math.max(0, (when - audioCtx.currentTime) * 1000);
+      setTimeout(() => {
+        heroCard.classList.add('flash');
+        setTimeout(() => heroCard.classList.remove('flash'), 120);
+      }, uiDelay);
+      nextIdx++;
+      pulseTimer = setTimeout(tick, Math.max(60, remMs + 750));
+    };
+    tick();
+  }
+
+  function scheduleMediaPlayback() {
+    stopPlayback();
+    if (!unlocked || !audioCtx || !currentState) return;
+    if (currentState.syncPulseActive) {
+      statusSub.textContent = 'Sync Pulse Test active — align clicks!';
+      schedulePulseLoop(currentState.syncPulseStartHostMs);
+      return;
+    }
+    if (!currentState.isPlaying) {
+      statusSub.textContent = decodedBuffer ? 'Ready & locked — waiting for host Play' : 'Waiting for track…';
+      reportStatus(muted ? 'muted' : (decodedBuffer ? 'ready' : 'buffering'));
+      return;
+    }
+    if (!decodedBuffer || loadedTrackId !== currentState.trackId) {
+      statusSub.textContent = 'Buffering track (' + downloadPct + '%)…';
+      return;
+    }
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = decodedBuffer;
+    src.loop = !!currentState.loop;
+    src.connect(hpfNode);
+
+    const durSec = decodedBuffer.duration;
+    const targetLocalMs = (currentState.playAtHostMs - offsetMs) + delayAdjustMs - getOutputLatencyMs();
+    const diffMs = targetLocalMs - localNow();
+    let offsetSec = (currentState.positionAtStartMs || 0) / 1000;
+    let when = audioCtx.currentTime;
+
+    if (diffMs > 0) {
+      when = audioCtx.currentTime + diffMs / 1000;
+    } else {
+      offsetSec += (-diffMs) / 1000;
+      if (src.loop && durSec > 0) offsetSec = offsetSec % durSec;
+      else if (offsetSec >= durSec) return;
+    }
+
+    src.start(when, Math.max(0, offsetSec));
+    activeSource = src;
+    statusSub.textContent = muted ? 'Muted on this phone' : 'Playing in sync with host!';
+    reportStatus(muted ? 'muted' : 'playing');
+  }
+
+  async function downloadTrack(trackId, sizeBytes) {
+    if (!trackId || trackId === loadedTrackId) return;
+    dlBar.style.display = 'block';
+    dlFill.style.width = '5%';
+    downloadPct = 0;
+    reportStatus('buffering');
+    try {
+      const resp = await fetch('/audio/current?id=' + encodeURIComponent(trackId), { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const total = parseInt(resp.headers.get('Content-Length') || '0', 10) || sizeBytes || 1;
+      let buf;
+      if (resp.body && resp.body.getReader) {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let got = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          downloadPct = Math.min(99, Math.round((got * 100) / total));
+          dlFill.style.width = downloadPct + '%';
+        }
+        const merged = new Uint8Array(got);
+        let pos = 0;
+        for (const c of chunks) { merged.set(c, pos); pos += c.byteLength; }
+        buf = merged.buffer;
+      } else {
+        buf = await resp.arrayBuffer();
+      }
+      if (!audioCtx) ensureAudioChain();
+      decodedBuffer = await audioCtx.decodeAudioData(buf);
+      loadedTrackId = trackId;
+      downloadPct = 100;
+      dlFill.style.width = '100%';
+      setTimeout(() => { dlBar.style.display = 'none'; }, 500);
+      reportStatus(currentState && currentState.isPlaying ? 'playing' : 'ready');
+      scheduleMediaPlayback();
+    } catch (err) {
+      statusSub.textContent = 'Track load failed — retrying…';
+      dlBar.style.display = 'none';
+    }
+  }
+
+  function sendJson(obj) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify(obj)); } catch (_) {}
+    }
+  }
+
+  function reportStatus(status) {
+    sendJson({
+      type: 'status',
+      status: muted ? 'muted' : status,
+      progress: downloadPct,
+      rtt: Number.isFinite(bestRtt) ? bestRtt : 0,
+      offset: offsetMs,
+      delayAdjust: delayAdjustMs,
+      muted
+    });
+  }
+
+  function startMeterLoop() {
+    if (meterRaf) return;
+    const loop = () => {
+      meterRaf = requestAnimationFrame(loop);
+      if (!analyser || !meterData) return;
+      analyser.getByteTimeDomainData(meterData);
+      let sum = 0;
+      for (let i = 0; i < meterData.length; i++) {
+        const v = (meterData[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.min(1, Math.sqrt(sum / meterData.length) * 3.1);
+      meterFill.style.width = Math.round(rms * 100) + '%';
+      const s1 = 1 + rms * 0.16;
+      const s2 = 1 + rms * 0.09;
+      ringOuter.style.transform = `scale(${s1.toFixed(3)})`;
+      ringInner.style.transform = `scale(${s2.toFixed(3)})`;
+      ringCore.style.transform = `scale(${(1 + rms * 0.05).toFixed(3)})`;
+    };
+    meterRaf = requestAnimationFrame(loop);
+  }
+
+  function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then(wl => { wakeLock = wl; }).catch(() => {});
+    }
+  }
+
+  function connectWs() {
+    if (kicked) return;
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(proto + '//' + location.host + '/ws');
+    connPill.className = 'pill';
+    connText.textContent = 'Connecting…';
+
+    ws.onopen = () => {
+      connPill.className = 'pill live';
+      connText.textContent = 'Synced';
+      samples = [];
+      sendJson({ type: 'hello', name: deviceName, kind: 'WEB' });
+      // Rapid initial NTP clock sync burst
+      for (let i = 0; i < 8; i++) {
+        setTimeout(() => sendJson({ type: 'ping', t0: localNow() }), i * 90);
+      }
+      clearInterval(pingTimer);
+      pingTimer = setInterval(() => sendJson({ type: 'ping', t0: localNow() }), 2500);
+    };
+
+    ws.onmessage = (ev) => {
+      const recv = localNow();
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+      if (msg.type === 'pong') {
+        addClockSample(msg.t0, msg.t1, msg.t2, recv);
+      } else if (msg.type === 'welcome') {
+        roomVal.textContent = msg.roomCode || '—';
+        if (Array.isArray(msg.peers)) peerVal.textContent = String(msg.peers.length + 1);
+        if (msg.state) handleState(msg.state);
+      } else if (msg.type === 'state') {
+        if (msg.state) handleState(msg.state);
+      } else if (msg.type === 'peers' && Array.isArray(msg.peers)) {
+        peerVal.textContent = String(msg.peers.length + 1);
+      } else if (msg.type === 'mute_cmd') {
+        muted = !!msg.muted;
+        updateMuteButton();
+        applyAudioParams();
+        reportStatus(currentState && currentState.isPlaying ? 'playing' : 'ready');
+      } else if (msg.type === 'kick') {
+        kicked = true;
+        stopPlayback();
+        connPill.className = 'pill warn';
+        connText.textContent = 'Removed';
+        statusSub.textContent = msg.reason || 'Removed by host';
+      }
+    };
+
+    ws.onclose = () => {
+      clearInterval(pingTimer);
+      if (kicked) return;
+      connPill.className = 'pill warn';
+      connText.textContent = 'Reconnecting…';
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connectWs, 1500);
+    };
+  }
+
+  function handleState(st) {
+    currentState = st;
+    trackTitle.textContent = st.trackTitle || 'Waiting for Host…';
+    if (unlocked && st.trackId && st.trackId !== loadedTrackId) {
+      downloadTrack(st.trackId, st.sizeBytes);
+    }
+    scheduleMediaPlayback();
+  }
+
+  function updateMuteButton() {
+    muteBtn.textContent = muted ? 'UNMUTE THIS SPEAKER' : 'MUTE THIS SPEAKER';
+    muteBtn.className = muted ? 'cta active-mute' : 'cta muted';
+  }
+
+  unlockBtn.addEventListener('click', () => {
+    unlocked = true;
+    ensureAudioChain();
+    requestWakeLock();
+    startMeterLoop();
+    unlockBtn.classList.add('hidden');
+    muteBtn.classList.remove('hidden');
+    if (currentState && currentState.trackId && currentState.trackId !== loadedTrackId) {
+      downloadTrack(currentState.trackId, currentState.sizeBytes);
+    } else {
+      scheduleMediaPlayback();
+    }
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    updateMuteButton();
+    applyAudioParams();
+    statusSub.textContent = muted ? 'Muted on this phone' : (currentState && currentState.isPlaying ? 'Playing in sync with host!' : 'Ready & locked');
+    reportStatus(currentState && currentState.isPlaying ? 'playing' : 'ready');
+  });
+
+  boostSlider.addEventListener('input', () => {
+    boostDb = parseFloat(boostSlider.value) || 0;
+    boostLabel.textContent = '+' + boostDb.toFixed(1) + ' dB';
+    applyAudioParams();
+  });
+
+  protectBtn.addEventListener('click', () => {
+    speakerProtect = !speakerProtect;
+    protectBtn.classList.toggle('on', speakerProtect);
+    applyAudioParams();
+  });
+
+  function setDelay(v) {
+    delayAdjustMs = Math.max(-250, Math.min(250, Math.round(v)));
+    localStorage.setItem('syncloud_delay', String(delayAdjustMs));
+    delaySlider.value = String(delayAdjustMs);
+    delayLabel.textContent = (delayAdjustMs > 0 ? '+' : '') + delayAdjustMs + ' ms';
+    reportStatus(currentState && currentState.isPlaying ? 'playing' : 'ready');
+    if (unlocked && currentState && (currentState.isPlaying || currentState.syncPulseActive)) {
+      scheduleMediaPlayback();
+    }
+  }
+
+  delaySlider.addEventListener('input', () => setDelay(parseInt(delaySlider.value, 10) || 0));
+  document.querySelectorAll('.nudge-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const n = parseInt(btn.dataset.n, 10);
+      setDelay(n === 0 ? 0 : delayAdjustMs + n);
+    });
+  });
+
+  let nameTimer = null;
+  nameInput.addEventListener('input', () => {
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => {
+      deviceName = nameInput.value.trim() || 'Android Web';
+      localStorage.setItem('syncloud_name', deviceName);
+      sendJson({ type: 'hello', name: deviceName, kind: 'WEB' });
+    }, 350);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && unlocked) {
+      requestWakeLock();
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      if (currentState && currentState.isPlaying) scheduleMediaPlayback();
+    }
+  });
+
+  connectWs();
+})();
+</script>
+</body>
+</html>
